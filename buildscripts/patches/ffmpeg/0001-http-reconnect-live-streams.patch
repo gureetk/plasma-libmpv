@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: gureet <noreply@git.gureet.ca>
+Date: Thu, 24 Dec 2026 18:34:22 +0000
+Subject: [PATCH] http: reconnect live streams that end without a length
+
+Since 9.0.3, the end of a reply that has no length counts as the end of
+the stream, so reconnect no longer opens it again. That's right for a
+file. A live stream sent this way never ends: when it does, its server
+dropped it, and playback stopped there instead of carrying on.
+
+- The new option reconnect_live, off by default, connects again when a
+  reply without a length ends, if nothing came or at least 64 KB did. A
+  shorter reply is a web page or an error, and isn't asked for again.
+  It needs reconnect and reconnect_streamed too.
+- Don't reconnect to finish an HLS or DASH manifest. The demuxer reads it
+  to its end, and a manifest sent in chunks without the last one was
+  asked for without end, each copy added to the one before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ libavformat/http.c | 28 ++++++++++++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/libavformat/http.c b/libavformat/http.c
+index 72d12d3817..42c4c59f2f 100644
+--- a/libavformat/http.c
++++ b/libavformat/http.c
+@@ -62,6 +62,7 @@
+ #define HTTP_MUTLI    2
+ #define MAX_DATE_LEN  19
+ #define WHITESPACES " \n\t\r"
++#define LIVE_MIN_SIZE (64 * 1024)
+ typedef enum {
+     LOWER_PROTO,
+     READ_HEADERS,
+@@ -128,6 +129,7 @@ typedef struct HTTPContext {
+     char *method;
+     int reconnect;
+     int reconnect_at_eof;
++    int reconnect_live;
+     int reconnect_on_network_error;
+     int reconnect_streamed;
+     int reconnect_delay_max;
+@@ -155,6 +157,7 @@ typedef struct HTTPContext {
+     int nb_requests;
+     int nb_retries;
+     int nb_reconnects;
++    int is_manifest; ///< the reply is an HLS or DASH manifest, by how it starts
+     int nb_redirects;
+     int64_t sum_latency; /* divide by nb_requests */
+     int64_t max_latency;
+@@ -195,6 +198,7 @@ static const AVOption http_options[] = {
+     { "method", "Override the HTTP method or set the expected HTTP method from a client", OFFSET(method), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, D | E },
+     { "reconnect", "auto reconnect after disconnect before EOF", OFFSET(reconnect), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, D },
+     { "reconnect_at_eof", "auto reconnect at EOF", OFFSET(reconnect_at_eof), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, D },
++    { "reconnect_live", "auto reconnect when a stream of unknown length ends, as a live stream does only when it's dropped", OFFSET(reconnect_live), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, D },
+     { "reconnect_on_network_error", "auto reconnect in case of tcp/tls error during connect", OFFSET(reconnect_on_network_error), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, D },
+     { "reconnect_on_http_error", "list of http status codes to reconnect on", OFFSET(reconnect_on_http_error), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, D },
+     { "reconnect_streamed", "auto reconnect streamed / non seekable streams", OFFSET(reconnect_streamed), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, D },
+@@ -1829,6 +1833,17 @@ done:
+     return err;
+ }
+ 
++/* Whether a reply that starts with buf is an HLS or DASH manifest, whatever its
++ * address and type say it is. */
++static int starts_manifest(const uint8_t *buf, int len)
++{
++    const char *start = (const char *)buf;
++
++    len = FFMIN(len, 64);
++    return av_strnstr(start, "#EXTM3U", len) || av_strnstr(start, "<?xml", len) ||
++           av_strnstr(start, "<MPD", len);
++}
++
+ static int http_buf_read(URLContext *h, uint8_t *buf, int size)
+ {
+     HTTPContext *s = h->priv_data;
+@@ -1919,6 +1934,8 @@ static int http_buf_read(URLContext *h, uint8_t *buf, int size)
+         }
+     }
+     if (len > 0) {
++        if (!s->off)
++            s->is_manifest = starts_manifest(buf, len);
+         s->off += len;
+         if (s->chunksize > 0 && s->chunksize != UINT64_MAX) {
+             av_assert0(s->chunksize >= len);
+@@ -2014,6 +2031,17 @@ retry:
+         if (h->is_streamed && !s->reconnect_streamed)
+             break;
+ 
++        /* A manifest is read whole, and again when it's due. Connecting again
++         * would add another copy of it to this one, without end. */
++        if (h->is_streamed && s->is_manifest)
++            break;
++
++        /* A live stream has no length, and ends only when its server drops it.
++         * A short reply isn't one: it's a web page or an error, in full. */
++        if (s->reconnect_live && h->is_streamed && read_ret == AVERROR_EOF &&
++            s->filesize == UINT64_MAX && (!s->off || s->off >= LIVE_MIN_SIZE))
++            is_premature = true;
++
+         if (!(s->reconnect && is_premature) &&
+             !(s->reconnect_at_eof && read_ret == AVERROR_EOF)) {
+             if (is_premature)
