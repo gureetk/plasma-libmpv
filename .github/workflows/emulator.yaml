@@ -1,0 +1,87 @@
+name: Emulator check
+
+# Plasma's own mpv engine and stream hub on Android, with a published libmpv
+# build: the last one Plasma had and the new one, on the same devices. Runs
+# only on the branch it's on. Each line of its report says OK or BAD.
+
+on:
+  push:
+    branches: [claude/project-thread-xj8psz]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.v }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: old, ref: 50c1dd4 }
+          - { v: new, ref: 50a9154 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Plasma at ${{ matrix.ref }}
+        run: git clone -q https://github.com/gureetk/plasma plasma && git -C plasma checkout -q ${{ matrix.ref }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: bash emulator/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ matrix.v }}
+          path: plasma/player/mpv/build/outputs/apk/androidTest/debug/*.apk
+          retention-days: 1
+
+  device:
+    name: ${{ matrix.device.name }}, ${{ matrix.v }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [old, new]
+        device:
+          - { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' }
+          - { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a }
+          - { name: Android 8, api: 26, target: default, arch: x86_64, profile: pixel_2, abi: '' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk-${{ matrix.v }}
+          path: apk
+      - name: Test videos
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          bash emulator/media.sh "$RUNNER_TEMP/cap"
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Stand-in server
+        run: CAP="$RUNNER_TEMP/cap" nohup python3 emulator/server.py > server.log 2>&1 &
+      - name: Check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.device.api }}
+          target: ${{ matrix.device.target }}
+          arch: ${{ matrix.device.arch }}
+          profile: ${{ matrix.device.profile }}
+          cores: 4
+          ram-size: 3072M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash emulator/run.sh ${{ matrix.v }} ${{ matrix.device.abi }}
