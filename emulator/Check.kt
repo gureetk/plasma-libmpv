@@ -283,15 +283,41 @@ class Check : Instrumentation() {
             check("  subtitles on, from hardware", r.kind() == "Playing" && moves && r.engine.tracks.value.showingSubtitles != null, "sound ${t.audio.map { it.language }}, subtitles ${t.subtitles.map { it.language to it.codec }}", "$before, then ${r.how()}", says, r.trail())
         }
         part("surface") {
-            r.open("$server/${id}u/ts/hd.ts/close/0/fin", true)
-            r.wait(10.0) { r.playing(1.0) }
-            onMain { screen.frame.removeView(screen.view) }
-            r.wait(2.0)
-            val without = "${r.kind()} vo=${r.prop("current-vo")}"
-            onMain { screen.frame.addView(screen.view) }
-            r.wait(4.0)
-            val (moves, says) = moving()
-            check("surface taken away and given back", r.kind() == "Playing" && moves, "without it: $without", "with it: ${r.kind()}", r.how(), says)
+            for ((what, how) in listOf("hardware" to usual, "copy-back" to VideoDecoding.HardwareCopyBack)) {
+                // Taken away and made again, as when another app covers Plasma and it comes back
+                r.open("$server/${id}u$what/ts/hd.ts/close/0/fin", true, how)
+                r.wait(10.0) { r.playing(1.0) }
+                r.mpv.requestLogMessages("v")
+                say("note", "$what: taking the surface away")
+                onMain { screen.frame.removeView(screen.view) }
+                r.wait(2.0)
+                val without = "${r.kind()} vo=${r.prop("current-vo")} hwdec=${r.prop("hwdec-current")} vid=${r.prop("vid")}"
+                say("note", "$what: giving it back")
+                onMain { screen.frame.addView(screen.view) }
+                r.wait(4.0)
+                val (moves, says) = moving()
+                check("surface made again, $what", r.kind() == "Playing" && moves, "without it: $without", "with it: ${r.kind()}", r.how(), "vid=${r.prop("vid")}", says)
+
+                // Handed to a second surface while it plays, and back, as the small window does
+                r.open("$server/${id}s$what/ts/hd.ts/close/0/fin", true, how)
+                r.wait(10.0) { r.playing(1.0) }
+                r.mpv.requestLogMessages("v")
+                val first = screen.view
+                val second = onMain { SurfaceView(screen).also { it.setZOrderOnTop(true); screen.frame.addView(it) } }
+                say("note", "$what: to the second surface")
+                onMain { r.engine.attach(second, null) }
+                r.wait(4.0)
+                screen.view = second
+                val (there, thereSays) = moving()
+                check("moved to a second surface, $what", r.kind() == "Playing" && there, r.kind(), r.how(), "vid=${r.prop("vid")}", thereSays)
+                say("note", "$what: back to the first")
+                screen.view = first
+                onMain { r.engine.attach(first, null); screen.frame.removeView(second) }
+                r.wait(4.0)
+                val (back, backSays) = moving()
+                check("  and back to the first, $what", r.kind() == "Playing" && back, r.kind(), r.how(), "vid=${r.prop("vid")}", backSays, r.trail())
+                r.mpv.requestLogMessages("error")
+            }
         }
         part("zap") {
             val files = listOf("live.ts" to 640, "low.ts" to 320, "hd.ts" to 1280)
