@@ -16,9 +16,11 @@ fi
 
 unset CC CXX # meson wants these unset
 
+# Plasma's build leaves out curl: with it, mpv opens every http address through
+# curl, and FFmpeg's reconnect options (stream-lavf-o) no longer apply
 meson setup $build --cross-file "$prefix_dir"/crossfile.txt \
 	--default-library shared \
-	-Diconv=disabled -D{lua,libcurl}=enabled \
+	-Diconv=disabled -Dlua=enabled -Dlibcurl=disabled \
 	-Dlibmpv=true -Dcplayer=false \
 	-Dmanpage-build=disabled
 

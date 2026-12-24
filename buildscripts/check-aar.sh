@@ -1,8 +1,9 @@
 #!/bin/bash -e
 
 # Plasma's build: checks that every ABI's FFmpeg in the AAR was configured
-# with the parts scripts/ffmpeg.sh turns back on, and that every ABI's mpv
-# was built with the passthrough patch (patches/mpv).
+# with the parts scripts/ffmpeg.sh turns back on, and that every ABI was built
+# with the patches: mpv's passthrough (patches/mpv) and FFmpeg's reconnecting
+# of live streams (patches/ffmpeg).
 # Usage: ./check-aar.sh [path to the AAR]
 
 aar=${1:-../libmpv/build/outputs/aar/libmpv-release.aar}
@@ -25,5 +26,10 @@ for abi in armeabi-v7a arm64-v8a x86 x86_64; do
 		echo >&2 "$abi: libmpv.so was built without the passthrough patch"
 		exit 1
 	}
-	echo "$abi: ${flags[*]}, passthrough patch"
+	# Only the patched http.c has this option
+	unzip -p "$aar" "jni/$abi/libavformat.so" | strings | grep -qx reconnect_live || {
+		echo >&2 "$abi: libavformat.so was built without the reconnect_live patch"
+		exit 1
+	}
+	echo "$abi: ${flags[*]}, passthrough and reconnect_live patches"
 done
