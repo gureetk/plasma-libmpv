@@ -43,18 +43,21 @@ jobs:
           retention-days: 1
 
   device:
-    name: ${{ matrix.device.name }}, ${{ matrix.v }}
+    name: ${{ matrix.device.name }}, ${{ matrix.v }}, ${{ matrix.only }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        v: [old, new]
-        device:
-          - { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' }
-          - { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a }
-          - { name: Android 14, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: '' }
+        include:
+          - { v: old, only: 'modes', limit: 150, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
+          - { v: old, only: 'modes', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: old, only: 'hls,movie', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: new, only: 'hls,movie', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: old, only: 'movie,zap,hub,again', limit: 420, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: new, only: 'movie,zap,hub,again', limit: 420, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: old, only: 'https,ends,hls,movie,zap,hub,again', limit: 420, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -84,4 +87,4 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ONLY=surface bash emulator/run.sh ${{ matrix.v }} ${{ matrix.device.abi }}
+          script: ONLY=${{ matrix.only }} LIMIT=${{ matrix.limit }} bash emulator/run.sh ${{ matrix.v }} ${{ matrix.device.abi }}

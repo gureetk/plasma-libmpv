@@ -88,7 +88,9 @@ class Check : Instrumentation() {
         finish(Activity.RESULT_OK, result)
     }
 
-    private fun say(what: String, facts: String) = Log.i("MPVCHECK", "[$tag] %-36s %s".format(what, facts))
+    private val began = now()
+
+    private fun say(what: String, facts: String) = Log.i("MPVCHECK", "[$tag] %5.0f s  %-36s %s".format(now() - began, what, facts))
 
     private fun check(what: String, ok: Boolean, vararg facts: Any?) {
         if (ok) good++ else bad++
