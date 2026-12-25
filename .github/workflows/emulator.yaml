@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: new, ref: a89f219 }
+          - { v: new, ref: 77cc268 }
     steps:
       - uses: actions/checkout@v7
       - name: Plasma at ${{ matrix.ref }}
