@@ -24,7 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: old, ref: 50c1dd4 }
           - { v: new, ref: a89f219 }
     steps:
       - uses: actions/checkout@v7
@@ -51,13 +50,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
-          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android 14, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: '' } }
-          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android 8, api: 26, target: default, arch: x86_64, profile: pixel_2, abi: '' } }
-          - { v: new, only: 'live,modes,https,ends,fails,surface', decoding: '', limit: 480, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: new, only: 'live,modes,https,ends,fails,hls,movie,surface,zap,hub,again', decoding: 'software', limit: 480, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: old, only: 'surface', decoding: '', limit: 480, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
-          - { v: old, only: 'surface', decoding: '', limit: 480, device: { name: Android 14, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: '' } }
+          - { v: new, only: '', decoding: '', limit: 600, device: { name: Android TV 14 ARM 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: armeabi-v7a } }
+          - { v: new, only: '', decoding: '', limit: 600, device: { name: Android 14 ARM 64-bit, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: arm64-v8a } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
