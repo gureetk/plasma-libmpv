@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - { v: old, ref: 50c1dd4 }
-          - { v: new, ref: 50a9154 }
+          - { v: new, ref: a89f219 }
     steps:
       - uses: actions/checkout@v7
       - name: Plasma at ${{ matrix.ref }}
@@ -43,7 +43,7 @@ jobs:
           retention-days: 1
 
   device:
-    name: ${{ matrix.device.name }}, ${{ matrix.v }}, ${{ matrix.only }}
+    name: ${{ matrix.device.name }}, ${{ matrix.v }} ${{ matrix.decoding }} ${{ matrix.only }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -51,13 +51,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: old, only: 'modes', limit: 150, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
-          - { v: old, only: 'modes', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: old, only: 'hls,movie', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: new, only: 'hls,movie', limit: 240, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: old, only: 'movie,zap,hub,again', limit: 420, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: new, only: 'movie,zap,hub,again', limit: 420, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
-          - { v: old, only: 'https,ends,hls,movie,zap,hub,again', limit: 420, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
+          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
+          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android 14, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: '' } }
+          - { v: new, only: '', decoding: '', limit: 480, device: { name: Android 8, api: 26, target: default, arch: x86_64, profile: pixel_2, abi: '' } }
+          - { v: new, only: 'live,modes,https,ends,fails,surface', decoding: '', limit: 480, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: new, only: 'live,modes,https,ends,fails,hls,movie,surface,zap,hub,again', decoding: 'software', limit: 480, device: { name: Android 11 ARM 32-bit, api: 30, target: google_apis, arch: x86_64, profile: pixel_2, abi: armeabi-v7a } }
+          - { v: old, only: 'surface', decoding: '', limit: 480, device: { name: Android TV 14 32-bit, api: 34, target: android-tv, arch: x86, profile: tv_1080p, abi: '' } }
+          - { v: old, only: 'surface', decoding: '', limit: 480, device: { name: Android 14, api: 34, target: google_apis, arch: x86_64, profile: pixel_2, abi: '' } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -87,4 +87,4 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ONLY=${{ matrix.only }} LIMIT=${{ matrix.limit }} bash emulator/run.sh ${{ matrix.v }} ${{ matrix.device.abi }}
+          script: ONLY=${{ matrix.only }} DECODING=${{ matrix.decoding }} LIMIT=${{ matrix.limit }} bash emulator/run.sh ${{ matrix.v }} ${{ matrix.device.abi }}

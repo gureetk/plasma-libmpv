@@ -72,6 +72,7 @@ class Check : Instrumentation() {
         super.onCreate(arguments)
         tag = arguments?.getString("tag") ?: tag
         only = arguments?.getString("only")?.split(",")?.toSet().orEmpty()
+        if (arguments?.getString("decoding") == "software") usual = VideoDecoding.Software
         start()
     }
 
@@ -285,7 +286,7 @@ class Check : Instrumentation() {
             check("  subtitles on, from hardware", r.kind() == "Playing" && moves && r.engine.tracks.value.showingSubtitles != null, "sound ${t.audio.map { it.language }}, subtitles ${t.subtitles.map { it.language to it.codec }}", "$before, then ${r.how()}", says, r.trail())
         }
         part("surface") {
-            for ((what, how) in listOf("hardware" to usual, "copy-back" to VideoDecoding.HardwareCopyBack)) {
+            for ((what, how) in if (usual == VideoDecoding.Software) listOf("software" to usual) else listOf("hardware" to usual, "copy-back" to VideoDecoding.HardwareCopyBack)) {
                 // Taken away and made again, as when another app covers Plasma and it comes back
                 r.open("$server/${id}u$what/ts/hd.ts/close/0/fin", true, how)
                 r.wait(10.0) { r.playing(1.0) }
@@ -299,6 +300,16 @@ class Check : Instrumentation() {
                 r.wait(4.0)
                 val (moves, says) = moving()
                 check("surface made again, $what", r.kind() == "Playing" && moves, "without it: $without", "with it: ${r.kind()}", r.how(), "vid=${r.prop("vid")}", says)
+
+                // Opened while there's no surface, which comes after
+                onMain { screen.frame.removeView(screen.view) }
+                r.open("$server/${id}w$what/ts/hd.ts/close/0/fin", true, how)
+                r.wait(2.0)
+                val before = "${r.kind()} ${r.how()}"
+                onMain { screen.frame.addView(screen.view) }
+                r.wait(4.0)
+                val (shows, showsSays) = moving()
+                check("opened before its surface, $what", r.kind() == "Playing" && shows, "without it: $before", "with it: ${r.kind()}", r.how(), showsSays, r.trail())
 
                 // Handed to a second surface while it plays, and back, as the small window does
                 r.open("$server/${id}s$what/ts/hd.ts/close/0/fin", true, how)
